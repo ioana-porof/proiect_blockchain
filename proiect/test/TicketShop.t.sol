@@ -20,7 +20,7 @@ contract TicketShopTest is Test {
     uint40 public data;
 
     function setUp() public {
-        organizer = makeAddr("organizator");
+        organizator = makeAddr("organizator");
         alice = makeAddr("alice");
         bob = makeAddr("bob");
         privateAddress = 0xA11CE;
@@ -36,7 +36,7 @@ contract TicketShopTest is Test {
         shop.createEvent("Untold", PRET_BILET, MAX_TICKETS, data);
     }
 
-    function buyTicketTest() public {
+    function testBuyTicket() public {
         vm.expectEmit(true, true, true, true, address(shop));
         emit TicketShop.TicketPurchased(0, 0, alice, PRET_BILET);
         vm.prank(alice);
@@ -46,7 +46,7 @@ contract TicketShopTest is Test {
         assertEq(address(shop).balance, PRET_BILET);
         assertEq(shop.getEvent(0).soldTickets, 1);
     }
-    function stopTransferDirectTest() public {
+    function testStopTransferDirect() public {
         vm.prank(alice);
         uint256 tokenId = shop.buyTicket{value: PRET_BILET}(0, "ipfs://ticket-0.json");
         vm.prank(alice);
@@ -54,7 +54,7 @@ contract TicketShopTest is Test {
         nftTicket.transferFrom(alice, bob, tokenId);
     }
 
-    function revanzareTest() public {
+    function testRevanzare() public {
         vm.prank(alice);
         uint256 tokenId = shop.buyTicket{value: PRET_BILET}(0, "ipfs://ticket-0.json");
         uint256 maxResale = shop.calculPretRevanzare(PRET_BILET); 
@@ -65,10 +65,10 @@ contract TicketShopTest is Test {
         shop.buyResaleTicket{value: maxResale}(tokenId);
         assertEq(nftTicket.ownerOf(tokenId), bob);
         assertEq(alice.balance, aliceBalanceBefore + maxResale);
-        assertEq(shop.revanzareBilet(tokenId), 0);
+        assertEq(shop.preturiRevanzare(tokenId), 0);
     }
 
-    function revanzareBiletFailTest() public {
+    function testRevanzareBiletFail() public {
         vm.prank(alice);
         uint256 tokenId = shop.buyTicket{value: PRET_BILET}(0, "ipfs://ticket-0.json");
         uint256 maxAllowed = shop.calculPretRevanzare(PRET_BILET);
@@ -78,11 +78,11 @@ contract TicketShopTest is Test {
         shop.revanzareBilet(tokenId, preaScump);
     }
 
-    function RecumparareBilet(uint256 resalePrice) public {
+    function testRecumparareBilet(uint256 resalePrice) public {
         uint256 maxAllowed = shop.calculPretRevanzare(PRET_BILET);
         resalePrice = bound(resalePrice, 1, maxAllowed);
         vm.prank(alice);
-        uint256 tokenId =shop.buyTicket{value:PRET_BILET(0, "ipfs://ticket-0.json")};
+        uint256 tokenId = shop.buyTicket{value: PRET_BILET}(0, "ipfs://ticket-0.json");
         vm.prank(alice);
         shop.revanzareBilet(tokenId, resalePrice);
         vm.prank(bob);
@@ -90,7 +90,7 @@ contract TicketShopTest is Test {
         assertEq(nftTicket.ownerOf(tokenId), bob);
     }
 
-    function verificareBiletTest() public {
+    function testVerificareBilet() public {
         vm.prank(publicAddress);
         uint256 tokenId = shop.buyTicket{value: PRET_BILET}(0, "ipfs://ticket-holder.json");
         bytes32 messageHash = keccak256(abi.encodePacked(uint256(0), tokenId, address(shop)));
@@ -103,7 +103,7 @@ contract TicketShopTest is Test {
         assertFalse(shop.entryCheck(0, tokenId, fakeSignature));
     }
 
-    function cancelEventTest() public {
+    function testCancelEvent() public {
         vm.prank(alice);
         uint256 tokenId = shop.buyTicket{value: PRET_BILET}(0, "ipfs://ticket-0.json");
         vm.prank(organizator);
@@ -117,13 +117,13 @@ contract TicketShopTest is Test {
         nftTicket.ownerOf(tokenId);
     }
 
-    function incasareBaniTest() public {
+    function testIncasareBani() public {
         vm.prank(alice);
         shop.buyTicket{value: PRET_BILET}(0, "ipfs://ticket-0.json");
         vm.warp(data + 1);
         uint256 fonduriOrganizator = organizator.balance;
         vm.prank(organizator);
         shop.incasareBani(0);
-        assertEq(organizator.balance,fonduriOrganizator + TICKET_PRICE);
+        assertEq(organizator.balance, fonduriOrganizator + PRET_BILET);
     }
 }

@@ -27,14 +27,14 @@ contract TicketShop {
     uint256 public constant maxProcentRevanzare = 11000; 
     uint256 public nextEventId;
     bool transient private locked;
-    mapping(uint256 => Event) public evenimente;
+    mapping(uint256 => Eveniment) public evenimente;
     mapping(uint256 => uint256) public biletEveniment;  
-    mapping(uint256 => uint256) public revanzareBilet;  
+    mapping(uint256 => uint256) public preturiRevanzare;
     error NotOrganizer();
-    error EventCancelled();
+    error ErrEventCancelled();
     error EventNotCancelled();
     error EventPassed();
-    error EventNow();
+    error EventNotFinished();
     error SoldOut();
     error IncorrectPayment(uint256 expected, uint256 sent);
     error NotTicketOwner();
@@ -44,7 +44,7 @@ contract TicketShop {
     error ReentrantCall();
     error BaniIncasati();
     error InvalidParameters();
-    event Eveniment(
+    event EventCreated(
         uint256 indexed eventId,
         address indexed organizator,
         string name,
@@ -68,15 +68,15 @@ contract TicketShop {
     }
 
     modifier onlyOrganizer(uint256 eventId) {
-        if (events[eventId].organizer != msg.sender) revert NotOrganizer();
+        if (evenimente[eventId].organizator != msg.sender) revert NotOrganizer();
         _;
     }
 
     modifier eventNow(uint256 eventId) {
-        Eveniment storage ev = events[eventId];
-        if (ev.organizer == address(0)) revert InvalidParameters();
-        if (ev.cancelled) revert EventCancelled();
-        if (block.timestamp >= ev.eventDate) revert EventPassed();
+        Eveniment storage ev = evenimente[eventId];
+        if (ev.organizator == address(0)) revert InvalidParameters();
+        if (ev.cancelled) revert ErrEventCancelled();
+        if (block.timestamp >= ev.data) revert EventPassed();
         _;
     }
 
@@ -91,21 +91,23 @@ contract TicketShop {
             revert InvalidParameters();
         }
         eventId = nextEventId++;
-        events[eventId] = Eveniment({organizator: msg.sender, data: data,
-            cancelled: false,
-            fundsClaimed: false,
-            pretBilet: tpret,
-            maxTickets: maxTickets,
-            soldTickets: 0,
-            name: name
-        });
+        evenimente[eventId] = Eveniment({
+        organizator: msg.sender,
+        data: data,
+        cancelled: false,
+        baniLuati: false,
+        pretBilet: pret,
+        maxTickets: maxTickets,
+        soldTickets: 0,
+        name: name
+    });
 
         emit EventCreated(eventId, msg.sender, name, pret, maxTickets, data);
     }
 
-    function buyTicket(uint256 eventId, string calldata uri)external payable eventNow(eventId) nonReentrant returns (uint256 tokenId)
+    function buyTicket(uint256 eventId, string calldata uri)external payable nonReentrant eventNow(eventId) returns (uint256 tokenId)
     {
-        Eveniment storage ev = events[eventId];
+        Eveniment storage ev = evenimente[eventId];
         if (ev.soldTickets >= ev.maxTickets) revert SoldOut();
         if (msg.value != ev.pretBilet) revert IncorrectPayment(ev.pretBilet, msg.value);
         ev.soldTickets += 1;
@@ -118,74 +120,74 @@ contract TicketShop {
     function revanzareBilet(uint256 tokenId, uint256 pretResale) external {
         if (nftTicket.ownerOf(tokenId) != msg.sender) revert NotTicketOwner();
         uint256 eventId = biletEveniment[tokenId];
-        Eveniment storage ev = events[eventId];
-        if (ev.cancelled) revert EventCancelled();
+        Eveniment storage ev = evenimente[eventId];
+        if (ev.cancelled) revert ErrEventCancelled();
         if (block.timestamp >= ev.data) revert EventPassed();
         uint256 pretMaxResale = calculPretRevanzare(ev.pretBilet);
         if (pretResale == 0 ||pretResale >pretMaxResale) {
             revert MaxResalePriceExceeded(pretMaxResale, pretResale);
         }
-        revanzareBilet[tokenId] = pretResale;
+        preturiRevanzare[tokenId] = pretResale;
         emit TicketForResale(tokenId, msg.sender, pretResale);
     }
 
     function cancelResale(uint256 tokenId) external {
         if (nftTicket.ownerOf(tokenId) != msg.sender) revert NotTicketOwner();
-        if (revanzareBilet[tokenId] == 0) revert TicketNotForSale();
-        delete revanzareBilet[tokenId];
+        if (preturiRevanzare[tokenId] == 0) revert TicketNotForSale();
+        delete preturiRevanzare[tokenId];
         emit TicketResaleCancelled(tokenId, msg.sender);
     }
 
     function buyResaleTicket(uint256 tokenId) external payable nonReentrant {
-        uint256 pret = revanzareBilet[tokenId];
+        uint256 pret = preturiRevanzare[tokenId];
         if (pret == 0) revert TicketNotForSale();
         uint256 eventId = biletEveniment[tokenId];
-        Eveniment storage ev = events[eventId];
-        if (ev.cancelled) revert EventCancelled();
+        Eveniment storage ev = evenimente[eventId];
+        if (ev.cancelled) revert ErrEventCancelled();
         if (block.timestamp >= ev.data) revert EventPassed();
         if (msg.value !=pret) revert IncorrectPayment(pret, msg.value);
         address seller = nftTicket.ownerOf(tokenId);
-        delete revanzareBilet[tokenId];
+        delete preturiRevanzare[tokenId];
         nftTicket.internSell(seller, msg.sender, tokenId);
+        emit TicketResold(tokenId, seller, msg.sender, pret);
         (bool success, ) = payable(seller).call{value: pret}("");
         if (!success) revert TransferFailed();
-        emit TicketResold(tokenId, seller, msg.sender, pret);
     }
      function cancelEvent(uint256 eventId) external onlyOrganizer(eventId) {
-        Eveniment storage ev = events[eventId];
-        if (ev.cancelled) revert EventCancelled();
+        Eveniment storage ev = evenimente[eventId];
+        if (ev.cancelled) revert ErrEventCancelled();
         if (ev.baniLuati) revert BaniIncasati();
         ev.cancelled = true;
         emit EventCancelled(eventId);
     }
     function withdrawRefund(uint256 tokenId) external nonReentrant {
         uint256 eventId = biletEveniment[tokenId];
-        Eveniment storage ev = events[eventId];
+        Eveniment storage ev = evenimente[eventId];
         if (!ev.cancelled) revert EventNotCancelled();
         if (nftTicket.ownerOf(tokenId) != msg.sender) revert NotTicketOwner();
         uint256 refund = ev.pretBilet;
-        delete revanzareBilet[tokenId];
+        delete preturiRevanzare[tokenId];
         delete biletEveniment[tokenId];
         nftTicket.burn(tokenId);
+        emit RefundWithdrawn(eventId, tokenId, msg.sender, refund);
         (bool success, ) = payable(msg.sender).call{value: refund}("");
         if (!success) revert TransferFailed();
-        emit RefundWithdrawn(eventId, tokenId, msg.sender, refund);
     }
     
-    function incasareBani(uint256 eventId) external onlyOrganizer(eventId) nonReentrant {
-        Eveniment storage ev = events[eventId];
-        if (ev.cancelled) revert EventCancelled();
+    function incasareBani(uint256 eventId) external nonReentrant onlyOrganizer(eventId) {
+        Eveniment storage ev = evenimente[eventId];
+        if (ev.cancelled) revert ErrEventCancelled();
         if (block.timestamp < ev.data) revert EventNotFinished();
         if (ev.baniLuati) revert BaniIncasati();
         uint256 totalAmount = uint256(ev.soldTickets) * uint256(ev.pretBilet);
         ev.baniLuati = true;
+        emit BaniIncasatiDeOrganizator(eventId, msg.sender, totalAmount);
         (bool success, ) = payable(msg.sender).call{value: totalAmount}("");
         if (!success) revert TransferFailed();
-        emit BaniIncasatiDeOrganizator(eventId, msg.sender, totalAmount);
     }
 
     function entryCheck(uint256 eventId, uint256 tokenId, bytes calldata signature) external view returns (bool) {
-        if (events[eventId].cancelled || biletEveniment[tokenId] != eventId) {
+        if (evenimente[eventId].cancelled || biletEveniment[tokenId] != eventId) {
             return false;
         }
         bytes32 messageHash = keccak256(abi.encodePacked(eventId, tokenId, address(this)));
@@ -201,6 +203,6 @@ contract TicketShop {
         return (pret * maxProcentRevanzare) / 10000;
     }
     function getEvent(uint256 eventId) external view returns (Eveniment memory) {
-        return events[eventId];
+        return evenimente[eventId];
     }
 }

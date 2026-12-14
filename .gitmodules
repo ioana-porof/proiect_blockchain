@@ -1,0 +1,3 @@
+[submodule "proiect/lib/openzeppelin-contracts"]
+	path = proiect/lib/openzeppelin-contracts
+	url = https://github.com/OpenZeppelin/openzeppelin-contracts

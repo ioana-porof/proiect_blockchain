@@ -5,12 +5,12 @@ import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import {ERC721URIStorage} from "@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 
-contract BiletBFT is ERC721, ERC721URIStorage, Ownable{
+contract BiletNFT is ERC721, ERC721URIStorage, Ownable{
     uint256 public urmBiletId;
     error DirectTransferNotAllowed();
     error NotTicketOwner();
     error InvalidReceiver();
-    constructor(address owner)
+    constructor(address initialOwner)
         ERC721("EventTickets", "TCKT")
         Ownable(initialOwner)
     {}
@@ -26,12 +26,12 @@ contract BiletBFT is ERC721, ERC721URIStorage, Ownable{
     function internSell(address from, address to, uint256 idBilet) external onlyOwner
     {
         // deci e address(0) pt ca in mod normal ar trebui sa fie un authorizer, dar cum functia e onlyOwner anyway e useless
-        if (_ownerOf(tokenId) != from) revert NotTicketOwner();
-        if (to == address(0)) revert InvalidRecipient();
-        _update(to, tokenId, address(0));
+        if (_ownerOf(idBilet) != from) revert NotTicketOwner();
+        if (to == address(0)) revert InvalidReceiver();
+        _update(to, idBilet, address(0));
     }
 
-    function burn(uint256 inBilet) external onlyOwner {
+    function burn(uint256 idBilet) external onlyOwner {
         _burn(idBilet);
     }
 

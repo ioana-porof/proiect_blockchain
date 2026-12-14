@@ -18,3 +18,8 @@ docs/
 .env
 .env.*
 !.env.example
+
+proiect/lib/
+proiect/out/
+proiect/cache/
+proiect/broadcast/
